@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sete a Zero - Edição Brasileirão</title>
+    <style>
+        :root {
+            --bg-color: #121214;
+            --card-bg: #202024;
+            --primary: #00b37e;
+            --danger: #f75a68;
+            --text: #e1e1e6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 { color: var(--primary); margin-bottom: 5px; }
+
+        .game-container {
+            width: 100%;
+            max-width: 800px;
+            background: var(--card-bg);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .status-board {
+            display: flex;
+            justify-content: space-between;
+            background: #29292e;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        .rule-alert {
+            background: #29292e;
+            border-left: 5px solid var(--primary);
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 1.1rem;
+            text-align: center;
+        }
+
+        .table-area {
+            height: 120px;
+            border: 2px dashed #4d4d57;
+            border-radius: 6px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+            font-style: italic;
+            color: #8d8d99;
+        }
+
+        .hand {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .card {
+            width: 110px;
+            height: 160px;
+            background: #323238;
+            border: 2px solid #4d4d57;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px;
+            box-sizing: border-box;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary);
+        }
+
+        .card.selected {
+            border-color: var(--primary);
+            background: #29292e;
+        }
+
+        .card-title { font-weight: bold; font-size: 0.9rem; text-align: center; }
+        .card-type { font-size: 0.75rem; text-align: center; padding: 2px; border-radius: 4px; }
+        
+        /* Cores dos tipos de cartas */
+        .type-craque { background: #00875f; color: #fff; }
+        .type-bagre { background: #7c7c8a; color: #fff; }
+        .type-idolo { background: #ffb800; color: #000; }
+        .type-bruxo { background: #8257e5; color: #fff; }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: #015f43; }
+        button.secondary { background: var(--danger); }
+        button.secondary:hover { background: #aa2333; }
+        button:disabled { background: #4d4d57; cursor: not-allowed; }
+
+        .log {
+            margin-top: 20px;
+            background: #121214;
+            padding: 10px;
+            border-radius: 4px;
+            max-height: 100px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            color: #7c7c8a;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>SETE A ZERO</h1>
+        <p>Edição Brasileirão • Blefe ou VAR!</p>
+    </header>
+
+    <div class="game-container">
+        <div class="status-board">
+            <div>Placar: Você <span id="player-score">0</span> x <span id="cpu-score">0</span> Rival</div>
+            <div>Cartões: <span id="player-cards">🟢 Limpo</span></div>
+        </div>
+
+        <div class="rule-alert" id="current-rule">
+            Regra da Rodada: Carregando...
+        </div>
+
+        <div class="table-area" id="table-view">
+            Mesa limpa. Aguardando jogada...
+        </div>
+
+        <h3 style="text-align: center; margin-bottom: 10px;">Sua Mão:</h3>
+        <div class="hand" id="player-hand">
+            </div>
+
+        <div class="actions">
+            <button id="btn-play" onclick="playCard()" disabled>Jogar Carta (Blefar se necessário)</button>
+            <button id="btn-var" class="secondary" onclick="callVar()" disabled>Pedir VAR</button>
+        </div>
+
+        <div class="log" id="game-log">
+            <p>[Sistema]: Jogo iniciado. Boa sorte!</p>
+        </div>
+    </div>
+
+    <script>
+        // Banco de dados de cartas do meme BR
+        const deckPool = [
+            { name: "Neymar Adulto", type: "craque", ruleMatch: "craque" },
+            { name: "Bruxo Ronaldinho", type: "bruxo", ruleMatch: "all" },
+            { name: "Ribamar", type: "bagre", ruleMatch: "bagre" },
+            { name: "Deyverson", type: "bruxo", ruleMatch: "all" },
+            { name: "Cássio Mundial", type: "idolo", ruleMatch: "idolo" },
+            { name: "Ganso Clássico", type: "craque", ruleMatch: "craque" },
+            { name: "Yuri Alberto", type: "bagre", ruleMatch: "bagre" },
+            { name: "Gabigol 2019", type: "idolo", ruleMatch: "idolo" },
+            { name: "Vampeta", type: "bruxo", ruleMatch: "all" },
+            { name: "Chico Moedas (Convidado)", type: "bagre", ruleMatch: "bagre" }
+        ];
+
+        const rules = [
+            { text: "Apenas Jogadores CRACKS na mesa", match: "craque" },
+            { text: "Apenas ÍDOLOS Históricos na mesa", match: "idolo" },
+            { text: "Apenas lendas consideradas BAGRES na mesa", match: "bagre" }
+        ];
+
+        let playerHand = [];
+        let playerScore = 0;
+        let cpuScore = 0;
+        let playerYellowCards = 0;
+        
+        let currentRule = {};
+        let selectedCardIndex = null;
+        let lastCpuCard = null;
+        let isCpuTurnToChallenge = false;
+
+        function log(message) {
+            const logDiv = document.getElementById('game-log');
+            logDiv.innerHTML += `<p>${message}</p>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function initGame() {
+            playerScore = 0;
+            cpuScore = 0;
+            playerYellowCards = 0;
+            newRound();
+        }
+
+        function newRound() {
+            // Define nova regra
+            currentRule = rules[Math.floor(Math.random() * rules.length)];
+            document.getElementById('current-rule').innerText = `Regra da Rodada: ${currentRule.text}`;
+            
+            // Distribui 3 cartas pro jogador
+            playerHand = [];
+            for(let i=0; i<3; i++) {
+                playerHand.push(deckPool[Math.floor(Math.random() * deckPool.length)]);
+            }
+            
+            // Simula uma carta que a CPU já jogou na mesa escondida
+            lastCpuCard = deckPool[Math.floor(Math.random() * deckPool.length)];
+            
+            document.getElementById('table-view').innerText = "O Rival jogou uma carta virada para baixo e disse que cumpre a regra!";
+            document.getElementById('btn-var').disabled = false;
+            document.getElementById('btn-play').disabled = true;
+            
+            selectedCardIndex = null;
+            renderHand();
+            updateDisplay();
+        }
+
+        function renderHand() {
+            const handDiv = document.getElementById('player-hand');
+            handDiv.innerHTML = '';
+            
+            playerHand.forEach((card, index) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = `card ${selectedCardIndex === index ? 'selected' : ''}`;
+                cardEl.onclick = () => selectCard(index);
+                
+                let typeLabel = card.type.toUpperCase();
+                
+                cardEl.innerHTML = `
+                    <div class="card-title">${card.name}</div>
+                    <div class="card-type type-${card.type}">${typeLabel}</div>
+                `;
+                handDiv.appendChild(cardEl);
+            });
+        }
+
+        function selectCard(index) {
+            if (isCpuTurnToChallenge) return; // Se for vez de checar a CPU, não seleciona carta
+            selectedCardIndex = index;
+            renderHand();
+            document.getElementById('btn-play').disabled = false;
+        }
+
+        function callVar() {
+            // Jogador pediu VAR na carta da CPU
+            const isBlefe = (lastCpuCard.ruleMatch !== currentRule.match && lastCpuCard.ruleMatch !== 'all');
+            
+            if (isBlefe) {
+                log(`[VAR]: Pego no Blefe! O rival jogou **${lastCpuCard.name}** que não cumpre a regra. GOL SEU!`);
+                playerScore++;
+            } else {
+                log(`[VAR]: O rival estava limpo! Ele realmente jogou **${lastCpuCard.name}**. GOL DO RIVAL!`);
+                cpuScore++;
+            }
+            
+            checkGameEnd() ? null : setTimeout(preparePlayerTurn, 2000);
+        }
+
+        function preparePlayerTurn() {
+            document.getElementById('table-view').innerText = "Sua vez de jogar. Escolha uma carta para blefar ou falar a verdade.";
+            document.getElementById('btn-var').disabled = true;
+            updateDisplay();
+        }
+
+        function playCard() {
+            if (selectedCardIndex === null) return;
+            
+            const card = playerHand[selectedCardIndex];
+            const isBlefe = (card.ruleMatch !== currentRule.match && card.ruleMatch !== 'all');
+            
+            log(`Você jogou uma carta afirmando que cumpre a regra...`);
+            
+            // Remove da mão
+            playerHand.splice(selectedCardIndex, 1);
+            selectedCardIndex = null;
+            renderHand();
+            document.getElementById('btn-play').disabled = true;
+
+            // IA decide se pede VAR (50% de chance de desconfiar se for bagre, 20% se for outra)
+            setTimeout(() => {
+                const cpuDesconfia = Math.random() > (isBlefe ? 0.4 : 0.7);
+                
+                if (cpuDesconfia) {
+                    log(`[RIVAL]: "Quero VAR nessa jogada aí!"`);
+                    if (isBlefe) {
+                        log(`[VAR]: Você foi pego! Jogou **${card.name}**. Cartão Amarelo e GOL DO RIVAL!`);
+                        cpuScore++;
+                        playerYellowCards++;
+                    } else {
+                        log(`[VAR]: Lance Normal! Você jogou **${card.name}** corretamente. GOL SEU!`);
+                        playerScore++;
+                    }
+                } else {
+                    log(`[RIVAL]: Passou batido! O rival aceitou sua jogada.`);
+                }
+
+                checkGameEnd() ? null : setTimeout(newRound, 2500);
+            }, 1500);
+        }
+
+        function updateDisplay() {
+            document.getElementById('player-score').innerText = playerScore;
+            document.getElementById('cpu-score').innerText = cpuScore;
+            
+            const cardStatus = document.getElementById('player-cards');
+            if (playerYellowCards === 1) {
+                cardStatus.innerText = "🟨 1 Amarelo (Cuidado!)";
+                cardStatus.style.color = "#ffb800";
+            } else if (playerYellowCards >= 2) {
+                cardStatus.innerText = "🟥 Expulso!";
+                cardStatus.style.color = "var(--danger)";
+            } else {
+                cardStatus.innerText = "🟢 Limpo";
+                cardStatus.style.color = "var(--primary)";
+            }
+        }
+
+        function checkGameEnd() {
+            updateDisplay();
+            if (playerScore >= 7) {
+                alert("FIM DE JOGO! Você aplicou um SETE A ZERO no rival! É CAMPEÃO!");
+                initGame();
+                return true;
+            }
+            if (cpuScore >= 7 || playerYellowCards >= 2) {
+                alert("FIM DE JOGO! Você tomou um chocolate do rival ou foi expulso. Virou meme!");
+                initGame();
+                return true;
+            }
+            return false;
+        }
+
+        // Inicia o loop
+        initGame();
+    </script>
+</body>
+</html>
